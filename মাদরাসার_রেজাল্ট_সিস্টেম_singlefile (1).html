@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>রেজাল্ট সিস্টেম - মাদরাসা</title>
+  <link href="https://fonts.googleapis.com/css2?family=Tiro+Bangla&display=swap" rel="stylesheet">
+  <style>
+    :root{--border-size:1px}
+    /* Global */
+    html,body{height:100%;margin:0;font-family:'Tiro Bangla', serif;background: linear-gradient(180deg,#eaf7ee,#f7fcfb);color:#073b22}
+    .wrap{max-width:1100px;margin:28px auto;padding:18px}
+
+    /* Header / School name */
+    header.app-header{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#0b6b43,#028a57);padding:20px;border-radius:12px;color:white;box-shadow:0 8px 30px rgba(2,74,45,0.12)}
+    header.app-header h1{margin:0;font-size:28px;letter-spacing:.6px}
+    header.app-header .controls{display:flex;align-items:center;gap:10px}
+    .school-badge{display:inline-flex;align-items:center;gap:10px}
+
+    /* Menu (three dots) */
+    .three-dot{background:transparent;border:2px solid rgba(255,255,255,0.18);color:white;padding:6px 10px;border-radius:8px;cursor:pointer;font-size:20px}
+    .dropdown{position:absolute;right:24px;top:86px;background:#fff;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,0.12);padding:8px;display:none;z-index:90;width:260px}
+    .dropdown button{display:block;width:100%;text-align:left;padding:10px;border:0;background:transparent;cursor:pointer;border-radius:6px}
+    .dropdown button:hover{background:#f1f5f1}
+
+    /* Board / class card */
+    .board{margin-top:20px;display:flex;flex-direction:column;gap:18px}
+    .class-card{background:#ffffff;padding:14px;border-radius:12px;box-shadow:0 6px 18px rgba(2,74,45,0.06);border:1px solid rgba(2,74,45,0.06)}
+    .class-title{display:flex;justify-content:space-between;align-items:center}
+    .class-title h2{margin:0;font-size:18px;color:#044d33}
+    .class-actions{display:flex;gap:8px;align-items:center}
+    .btn{background:#028a57;color:white;padding:8px 12px;border-radius:8px;border:0;cursor:pointer}
+    .btn.secondary{background:#eef8f2;color:#044d33;border:1px solid #cfeee0}
+
+    /* Table styling: NO cell background */
+    table{width:100%;border-collapse:collapse;margin-top:12px;background:transparent}
+    th,td{border:var(--border-size) solid #0b6b43;padding:8px;text-align:center;background:transparent}
+    th{background:rgba(2,74,45,0.12);color:#022d1f}
+    td[contenteditable]{outline:none}
+
+    /* Center student names */
+    .name{ text-align:center }
+
+    /* Modal */
+    .modal-back{position:fixed;inset:0;background:rgba(0,0,0,0.45);display:none;align-items:center;justify-content:center;z-index:200}
+    .modal{background:#fff;padding:18px;border-radius:10px;min-width:320px;max-width:92%}
+    input[type=text],select,input[type=number]{width:100%;padding:10px;margin-top:8px;border-radius:8px;border:1px solid #d7eade}
+
+    /* Footer */
+    footer{margin-top:18px;text-align:center;color:#04502d}
+
+    /* Print styles */
+    @media print{
+      html,body{background:white}
+      header.app-header, .dropdown, .modal-back, footer, .three-dot{display:none}
+      .class-card{box-shadow:none;border:0;padding:0}
+      table, th, td { border:1px solid black !important; }
+      table{width:100%}
+      .print-page{page-break-after:always}
+    }
+
+    /* small helpers */
+    .controls-row{display:flex;gap:8px;align-items:center}
+    .border-range{width:120px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="app-header">
+      <div class="school-badge">
+        <h1 id="schoolName">মারকাযু উলুমিল কুরআন</h1>
+      </div>
+      <div class="controls">
+        <button class="three-dot" id="menuBtn">⋮</button>
+      </div>
+    </header>
+
+    <div class="dropdown" id="menuDropdown">
+      <button id="editSchoolBtn">🖊️ মাদরাসার নাম ইডিট</button>
+      <button id="addClassBtn">➕ নতুন শ্রেণী যোগ করা</button>
+      <button id="addStudentBtn">➕ নতুন ছাত্রের নাম যোগ করা</button>
+      <button id="addSubjectBtn">➕ নতুন বিষয় যোগ করা</button>
+      <hr>
+      <button id="pdfDownloadBtn">📄 PDF ডাউনলোড</button>
+      <button id="wordDownloadBtn">📄 ওয়ার্ড ডাউনলোড</button>
+      <button id="picDownloadBtn">🖼️ পিকচার ডাউনলোড</button>
+      <button id="printBtn">🖨️ প্রিন্ট</button>
+      <hr>
+      <div style="padding:8px">টেবিলের দাগ: <input type="range" id="borderRange" class="border-range" min="0" max="6" value="1"></div>
+    </div>
+
+    <div class="board" id="board"></div>
+
+    <footer>Designed for মারকাযু — যদি চান আমি ফিচার যোগ করে দেবো</footer>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-back" id="modalBack"><div class="modal" id="modalContent"></div></div>
+
+  <script>
+    // Data model (in-memory)
+    const state = {
+      schoolName: document.getElementById('schoolName').innerText,
+      classes: [
+        { name: 'Class A', subjects: ['কুরআন','বাংলা','গণিত','ইংরেজী'], students: [
+          {name:'আলী', marks:{ কুরআন:85, বাংলা:78, গণিত:92, ইংরেজী:74 }},
+          {name:'বিলাল', marks:{ কুরআন:88, বাংলা:82, গণিত:72, ইংরেজী:81 }},
+          {name:'চয়ন', marks:{ কুরআন:70, বাংলা:66, গণিত:80, ইংরেজী:60 }},
+        ]}
+      ]
+    }
+
+    const board = document.getElementById('board')
+    const menuBtn = document.getElementById('menuBtn')
+    const menuDropdown = document.getElementById('menuDropdown')
+    const modalBack = document.getElementById('modalBack')
+    const modalContent = document.getElementById('modalContent')
+
+    // Toggle menu
+    menuBtn.addEventListener('click',()=> menuDropdown.style.display = menuDropdown.style.display==='block'? 'none':'block')
+    window.addEventListener('click', e=>{ if(!menuBtn.contains(e.target) && !menuDropdown.contains(e.target)) menuDropdown.style.display='none' })
+
+    // Modal helpers
+    function openModal(html){ modalContent.innerHTML = html; modalBack.style.display='flex' }
+    function closeModal(){ modalBack.style.display='none'; modalContent.innerHTML = '' }
+    modalBack.addEventListener('click', (e)=>{ if(e.target===modalBack) closeModal() })
+
+    // Render board (display order = insertion order UNTIL ranks calculated)
+    function render(){
+      document.getElementById('schoolName').innerText = state.schoolName
+      board.innerHTML = ''
+      state.classes.forEach((cls, ci)=>{
+        const card = document.createElement('div'); card.className='class-card';
+        const title = document.createElement('div'); title.className='class-title';
+        title.innerHTML = `<h2>${cls.name} <small style='color:#085a3b;margin-left:8px'>(Subjects: ${cls.subjects.join(', ')})</small></h2>`
+
+        const actions = document.createElement('div'); actions.className='class-actions'
+        actions.innerHTML = `
+          <button class='btn' onclick='openPDF(${ci})'>PDF</button>
+          <button class='btn' onclick='openDoc(${ci})'>Doc</button>
+          <button class='btn' onclick='openPic(${ci})'>Pic</button>
+          <button class='btn' onclick='printClass(${ci})'>Print</button>
+          <button class='btn secondary' onclick='calculateRanks(${ci})'>মেধাস্থান গণনা</button>
+        `
+
+        title.appendChild(actions); card.appendChild(title)
+
+        // table
+        const table = document.createElement('table'); table.id = `table-${ci}`
+        const thead = document.createElement('thead');
+        const thr = document.createElement('tr');
+        thr.innerHTML = `<th>ক্রমিক নং</th><th>নাম</th>`
+        cls.subjects.forEach(s=> thr.insertAdjacentHTML('beforeend',`<th>${s}</th>`))
+        thr.insertAdjacentHTML('beforeend',`<th>গড়</th><th>মোট</th><th>মেধাস্থান</th>`)
+        thead.appendChild(thr); table.appendChild(thead)
+
+        const tbody = document.createElement('tbody')
+        // Show students in stored order
+        cls.students.forEach((st, idx)=>{
+          const tr = document.createElement('tr')
+          tr.innerHTML = `<td class='serial'>${idx+1}</td>
+                          <td class='name' contenteditable='true' oninput='onNameEdit(${ci}, ${idx}, this.innerText)'>${st.name}</td>`
+          cls.subjects.forEach(sub=>{
+            const v = st.marks?.[sub] ?? ''
+            tr.insertAdjacentHTML('beforeend',`<td class='mark' contenteditable='true' data-sub='${sub}' oninput='onMarkInput(${ci}, ${idx}, "${sub}", this.innerText)'>${v}</td>`)
+          })
+          const total = cls.subjects.reduce((a,s)=> a + Number(st.marks?.[s]||0),0)
+          const avg = cls.subjects.length? (total/cls.subjects.length).toFixed(2):0
+          tr.insertAdjacentHTML('beforeend',`<td class='avg'>${avg}</td><td class='total'>${total}</td><td class='rank'>-</td>`)
+          tbody.appendChild(tr)
+        })
+
+        table.appendChild(tbody); card.appendChild(table); board.appendChild(card)
+      })
+
+      // attach contenteditable caret helpers so typing is smooth
+      setTimeout(()=>{
+        document.querySelectorAll('[contenteditable]').forEach(el=>{
+          el.addEventListener('focus', function(){
+            const range = document.createRange(); const sel = window.getSelection(); range.selectNodeContents(this); range.collapse(false); sel.removeAllRanges(); sel.addRange(range);
+          })
+        })
+      },50)
+    }
+
+    // Input handlers
+    window.onNameEdit = function(classIndex, studentIndex, newName){
+      state.classes[classIndex].students[studentIndex].name = newName
+      // do not reorder until calculateRanks()
+    }
+
+    window.onMarkInput = function(classIndex, studentIndex, subject, raw){
+      // sanitize to numbers only
+      const n = Number(String(raw).replace(/[^0-9.]/g,'') || 0)
+      state.classes[classIndex].students[studentIndex].marks = state.classes[classIndex].students[studentIndex].marks || {}
+      state.classes[classIndex].students[studentIndex].marks[subject] = n
+      // update totals & avg visually
+      const table = document.getElementById(`table-${classIndex}`)
+      const row = table.querySelectorAll('tbody tr')[studentIndex]
+      if(row){
+        const total = state.classes[classIndex].subjects.reduce((a,s)=> a + Number(state.classes[classIndex].students[studentIndex].marks?.[s]||0),0)
+        const avg = state.classes[classIndex].subjects.length? (total/state.classes[classIndex].subjects.length).toFixed(2):0
+        row.querySelector('.total').innerText = total
+        row.querySelector('.avg').innerText = avg
+      }
+    }
+
+    // Calculate ranks only when user presses button
+    window.calculateRanks = function(classIndex){
+      const cls = state.classes[classIndex]
+      // compute totals
+      cls.students.forEach(s=> s._total = cls.subjects.reduce((a,sb)=> a + Number(s.marks?.[sb]||0),0))
+      // sort by total desc
+      cls.students.sort((a,b)=> b._total - a._total)
+      // assign ranks
+      cls.students.forEach((s,i)=> s._rank = i+1)
+      // re-render (now students in sorted order)
+      render()
+      // update rank cells
+      const table = document.getElementById(`table-${classIndex}`)
+      table.querySelectorAll('tbody tr').forEach((tr,i)=>{
+        const s = cls.students[i]
+        tr.querySelector('.serial').innerText = i+1
+        tr.querySelector('.rank').innerText = s._rank || i+1
+      })
+      alert('মেধাস্থান নির্ধারণ সম্পন্ন হয়েছে।')
+    }
+
+    // Menu actions: edit school name
+    document.getElementById('editSchoolBtn').addEventListener('click', ()=>{
+      openModal(`<h3>মাদরাসার নাম ইডিট করুন</h3>
+        <label>নতুন নাম</label><input id='newSchoolName' type='text' value='${state.schoolName}' />
+        <label>মাথার ব্যাকগ্রাউন্ড কালার</label><input id='schoolColor' type='color' value='#0b6b43' />
+        <div style='text-align:right;margin-top:12px'><button class='btn' onclick='saveSchoolName()'>OK</button> <button class='btn secondary' onclick='closeModal()'>Cancel</button></div>`)
+    })
+    window.saveSchoolName = function(){ const v = document.getElementById('newSchoolName').value || 'মাদরাসা'; state.schoolName = v; const c = document.getElementById('schoolColor').value; document.querySelector('header.app-header').style.background = `linear-gradient(135deg, ${c}, #028a57)`; closeModal(); render(); }
+
+    // Add class
+    document.getElementById('addClassBtn').addEventListener('click', ()=>{
+      openModal(`<h3>নতুন শ্রেণী যোগ করুন</h3>
+        <label>শ্রেণীর নাম</label><input id='newClassName' type='text' placeholder='Class B' />
+        <label>বিভাগীয় বিষয় (কমা দিয়ে)</label><input id='newClassSubjects' type='text' placeholder='কুরআন, বাংলা, গণিত' />
+        <div style='text-align:right;margin-top:12px'><button class='btn' onclick='saveNewClass()'>OK</button> <button class='btn secondary' onclick='closeModal()'>Cancel</button></div>`)
+    })
+    window.saveNewClass = function(){ const name = document.getElementById('newClassName').value.trim()||'নতুন শ্রেণী'; const subs = document.getElementById('newClassSubjects').value.split(',').map(s=>s.trim()).filter(Boolean); state.classes.push({name, subjects: subs.length?subs:['কুরআন','বাংলা','গণিত','ইংরেজী'], students:[]}); closeModal(); render(); }
+
+    // Add student
+    document.getElementById('addStudentBtn').addEventListener('click', ()=>{
+      const opts = state.classes.map((c,i)=>`<option value='${i}'>${c.name}</option>`).join('')
+      openModal(`<h3>নতুন ছাত্র যোগ করুন</h3>
+        <label>শ্রেণী</label><select id='studentClass'>${opts}</select>
+        <label>ছাত্রের নাম</label><input id='newStudentName' type='text' />
+        <div style='text-align:right;margin-top:12px'><button class='btn' onclick='saveNewStudent()'>OK</button> <button class='btn secondary' onclick='closeModal()'>Cancel</button></div>`)
+    })
+    window.saveNewStudent = function(){ const ci = Number(document.getElementById('studentClass').value||0); const nm = document.getElementById('newStudentName').value.trim()||'নতুন ছাত্র'; const cls = state.classes[ci]; const marks = {}; cls.subjects.forEach(s=> marks[s]=0); cls.students.push({name:nm, marks}); closeModal(); render(); }
+
+    // Add subject
+    document.getElementById('addSubjectBtn').addEventListener('click', ()=>{
+      const opts = state.classes.map((c,i)=>`<option value='${i}'>${c.name}</option>`).join('')
+      openModal(`<h3>নতুন বিষয় যোগ করুন</h3>
+        <label>শ্রেণী</label><select id='subjectClass'>${opts}</select>
+        <label>নতুন বিষয়</label><input id='newSubjectName' type='text' />
+        <div style='text-align:right;margin-top:12px'><button class='btn' onclick='saveNewSubject()'>যোগ করুন</button> <button class='btn secondary' onclick='closeModal()'>Cancel</button></div>`)
+    })
+    window.saveNewSubject = function(){ const ci = Number(document.getElementById('subjectClass').value||0); const sub = document.getElementById('newSubjectName').value.trim(); if(!sub) return alert('বিষয় নাম লিখুন'); const cls = state.classes[ci]; cls.subjects.push(sub); cls.students.forEach(s=> s.marks = s.marks || {}, s.marks[sub]=0); closeModal(); render(); }
+
+    // Border range control
+    document.getElementById('borderRange').addEventListener('input',(e)=> document.documentElement.style.setProperty('--border-size', e.target.value + 'px'))
+
+    // Downloads & print (simple implementations)
+    function getClassElement(ci){ return board.children[ci] }
+    window.openPDF = function(ci){ const el = getClassElement(ci); if(window.html2pdf){ html2pdf().from(el).save(state.classes[ci].name + '_result.pdf') } else { const w = window.open('','_blank'); w.document.write('<html><head><title>'+state.classes[ci].name+'</title></head><body>'); w.document.write('<h2>'+state.schoolName+'</h2>'); w.document.write(el.innerHTML); w.document.write('</body></html>'); w.document.close(); w.print(); }}
+    window.openDoc = function(ci){ const el = getClassElement(ci); const header = `<h2>${state.schoolName}</h2><h3>${state.classes[ci].name}</h3>`; const html = `<!doctype html><html><head><meta charset='utf-8'></head><body>${header}${el.innerHTML}</body></html>`; const blob = new Blob([html],{type:'application/msword'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download = state.classes[ci].name + '.doc'; a.click(); URL.revokeObjectURL(url); }
+    window.openPic = function(ci){ const el = getClassElement(ci); if(window.html2canvas){ html2canvas(el).then(canvas=>{ const link = document.createElement('a'); link.download = state.classes[ci].name + '.png'; link.href = canvas.toDataURL(); link.click(); }) } else alert('Picture download requires html2canvas library (CDN)') }
+
+    window.printClass = function(ci){ const el = getClassElement(ci); const printWin = window.open('','_blank'); printWin.document.write('<html><head><title>Print</title><style>body{font-family: "Tiro Bangla", serif;padding:20px} table,th,td{border:1px solid #000;border-collapse:collapse;padding:8px;text-align:center}</style></head><body>'); printWin.document.write('<h2 style="text-align:center">'+state.schoolName+'</h2>'); printWin.document.write('<h3 style="text-align:center">'+state.classes[ci].name+'</h3>'); printWin.document.write(el.querySelector('table').outerHTML); printWin.document.write('</body></html>'); printWin.document.close(); printWin.print(); }
+
+    // Bind menu buttons for downloads & print
+    document.getElementById('pdfDownloadBtn').addEventListener('click', ()=>{
+      const opts = state.classes.map((c,i)=>`<label><input type='checkbox' name='clsel' value='${i}' checked> ${c.name}</label><br>`).join('')
+      openModal(`<h3>কোন শ্রেণীর PDF ডাউনলোড করবেন?</h3>${opts}<div style='text-align:right;margin-top:10px'><button class='btn' onclick='downloadSelectedPDFs()'>ডাউনলোড</button> <button class='btn secondary' onclick='closeModal()'>Cancel</button></div>`)
+    })
+    window.downloadSelectedPDFs = function(){ const checks = Array.from(document.querySelectorAll("input[name='clsel']:checked")).map(i=>Number(i.value)); closeModal(); if(checks.length===0) return alert('কোনও শ্রেণী সিলেক্ট করা হয়নি'); checks.forEach(i=> openPDF(i)); }
+
+    document.getElementById('wordDownloadBtn').addEventListener('click', ()=>{ const opts = state.classes.map((c,i)=>`<label><input type='checkbox' name='clselw' value='${i}' checked> ${c.name}</label><br>`).join(''); openModal(`<h3>কোন শ্রেণীর ডক ডাউনলোড করবেন?</h3>${opts}<div style='text-align:right;margin-top:10px'><button class='btn' onclick='downloadSelectedDocs()'>ডাউনলোড</button> <button class='btn secondary' onclick='closeModal()'>Cancel</button></div>`)});
+    window.downloadSelectedDocs = function(){ const checks = Array.from(document.querySelectorAll("input[name='clselw']:checked")).map(i=>Number(i.value)); closeModal(); if(checks.length===0) return alert('কোনও শ্রেণী সিলেক্ট করা হয়নি'); checks.forEach(i=> openDoc(i)); }
+
+    document.getElementById('picDownloadBtn').addEventListener('click', ()=>{ const opts = state.classes.map((c,i)=>`<label><input type='checkbox' name='clselp' value='${i}' checked> ${c.name}</label><br>`).join(''); openModal(`<h3>কোন শ্রেণীর ছবি ডাউনলোড করবেন?</h3>${opts}<div style='text-align:right;margin-top:10px'><button class='btn' onclick='downloadSelectedPics()'>ডাউনলোড</button> <button class='btn secondary' onclick='closeModal()'>Cancel</button></div>`)});
+    window.downloadSelectedPics = function(){ const checks = Array.from(document.querySelectorAll("input[name='clselp']:checked")).map(i=>Number(i.value)); closeModal(); if(checks.length===0) return alert('কোনও শ্রেণী সিলেক্ট করা হয়নি'); checks.forEach(i=> openPic(i)); }
+
+    document.getElementById('printBtn').addEventListener('click', ()=>{ const opts = state.classes.map((c,i)=>`<option value='${i}'>${c.name}</option>`).join(''); openModal(`<h3>প্রিন্ট জন্য শ্রেণী নির্বাচন করুন</h3><select id='printClassSelect'>${opts}</select><div style='text-align:right;margin-top:10px'><button class='btn' onclick='doPrintSelected()'>Print</button> <button class='btn secondary' onclick='closeModal()'>Cancel</button></div>`)});
+    window.doPrintSelected = function(){ const ci = Number(document.getElementById('printClassSelect').value||0); closeModal(); printClass(ci); }
+
+    // initial render
+    render()
+
+    // Helpful note: include these scripts in head if you want better PDF/pic fidelity:
+    // <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    // <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.9.3/html2pdf.bundle.min.js"></script>
+
+  </script>
+</body>
+</html>
